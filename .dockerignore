@@ -1,0 +1,13 @@
+*
+!app
+!app/*.py
+!app/style.css
+!data
+data/*
+!data/marts
+!data/marts/*.parquet
+!.streamlit
+!.streamlit/config.toml
+!requirements.txt
+**/__pycache__
+.streamlit/secrets.toml

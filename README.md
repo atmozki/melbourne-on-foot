@@ -25,7 +25,7 @@ data/warehouse.duckdb . DuckDB warehouse, local only
    |  ml/forecast.py
    |  backtest, retrain, predict 7 days ahead
    v
-data/marts/ .......... five small Parquet files, committed to the repo
+data/marts/ .......... six small Parquet files, committed to the repo
    |
    |  app/streamlit_app.py
    v
@@ -40,7 +40,7 @@ Streamlit dashboard ... reads only the marts, deploys anywhere
 
 **Monthly partitions, replaced whole.** Each refresh re-downloads every month touched by the last 7 days (sensor readings can arrive late) and swaps the partition file atomically. Reruns are idempotent and there is no dedupe bookkeeping in the ingestion layer. Staging still enforces one row per observation id as a safety net.
 
-**The warehouse is disposable.** Raw data and the DuckDB file are gitignored. Only the dbt marts get committed, about 700KB of Parquet covering two years of data from 136 sensors (1.6M hourly readings). The deployed dashboard needs nothing but those three files, so it runs on Streamlit Community Cloud's free tier with no database to host.
+**The warehouse is disposable.** Raw data and the DuckDB file are gitignored. The dashboard reads six compact Parquet files, including the archived forecasts. The raw feed and warehouse stay local.
 
 **Trust the data, not the calendar.** The newest day in the feed is usually still filling in. The dashboard anchors on the latest day with near-complete sensor coverage instead of blindly using yesterday, which avoids a misleading 99 percent drop in the headline numbers.
 
@@ -51,6 +51,14 @@ Streamlit dashboard ... reads only the marts, deploys anywhere
 **Only features the future can know.** The model predicts up to 7 days out, so every lag is at least a week old and week-aligned: the same hour 7, 14, 21 and 28 days back, plus calendar features and Victorian public holidays. Counts are trained on a log scale so the busy corners don't drown out the quiet ones, and quantiles survive the transform because log is monotone.
 
 **The baseline keeps the model honest.** Before publishing, a rolling-origin backtest replays the last four weekly releases, training only on data before each cutoff, and scores the median forecast against a seasonal-naive baseline (same hour, one week earlier). The scores ship with the forecast and the dashboard displays them, including how often the 80% band actually contains the truth.
+
+## Reading the dashboard
+
+- **This week** compares the same sensors on the same weekdays one week apart. Both days must have 24 hours of observations. Counts include repeat crossings. The weekly change uses only matched pairs, so it may differ from a change in raw totals.
+- **Locations** shows hourly profiles and the model’s 10th to 90th percentile band. **Trends** includes a map, a citywide series and an hourly heatmap.
+- **Accuracy** separates two questions. The hourly backtest simulates the last four releases. The daily comparison uses predictions saved before each Melbourne day began. It matches complete days against observations and a weekly baseline. Absolute errors are summed per sensor-day before dividing by total observed crossings. The daily and hourly errors should be interpreted separately.
+
+Each refresh saves the sum of the hourly medians for each complete upcoming sensor-day. A rerun replaces an earlier prediction only if it was generated before the target day. Run `python -m ml.archive` in a full clone to import earlier forecasts from Git. This is optional because the committed archive carries forward across shallow checkouts.
 
 ## Data models
 
@@ -63,6 +71,7 @@ Streamlit dashboard ... reads only the marts, deploys anywhere
 | `mart_daily_location` | one row per location day | trends, rankings, the map |
 | `mart_hourly_profile` | location x weekday x hour | heatmap and hourly profiles, trailing 90 days |
 | `mart_forecast` | location x future date x hour | next 7 days, p10/p50/p90, from `ml/forecast.py` |
+| `mart_forecast_history` | location x date | last complete prediction generated before that day |
 | `mart_forecast_metrics` | one row per backtest fold x method | model vs baseline MAE, WAPE, band coverage |
 
 ## Running it yourself
@@ -76,6 +85,26 @@ streamlit run app/streamlit_app.py
 ```
 
 The first run backfills the full two year window, around 25 API calls and a couple of minutes, then trains and backtests the forecaster, which takes a few minutes more. After that, runs only touch the trailing week. The dashboard works straight away even without running the pipeline, since the marts are committed.
+
+## Dashboard only
+
+Use Python 3.12 from the repository root. The example uses a Linux shell.
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app/streamlit_app.py --server.address=127.0.0.1
+```
+
+Alternatively, build the dashboard image with the included data snapshot.
+
+```sh
+docker build -t melbourne-on-foot .
+docker run --rm -p 127.0.0.1:8501:8501 melbourne-on-foot
+```
+
+With both sets of requirements installed, run `python -m unittest discover -s tests -v` to check ingestion, archive eligibility and forecast comparisons.
 
 ## Refresh schedule
 

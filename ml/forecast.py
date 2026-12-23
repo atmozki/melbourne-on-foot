@@ -6,8 +6,9 @@ One LightGBM model per quantile (p10, p50, p90), trained on log counts so
 the busy corners don't drown out the quiet ones. The backtest replays the
 last N weekly releases: train on everything before the cutoff, forecast
 the following week, score the median against a seasonal-naive baseline
-(same hour, one week earlier). Outputs two marts:
+(same hour, one week earlier). Outputs three marts:
 
+    data/marts/mart_forecast_history.parquet  advance predictions for scoring
     data/marts/mart_forecast.parquet ........ next week, hourly, per location
     data/marts/mart_forecast_metrics.parquet  backtest scores, model vs baseline
 """
@@ -21,7 +22,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from ml import features
+from ml import archive, features
 from ml.features import FEATURES, TARGET
 
 MARTS_DIR = features.PROJECT_ROOT / "data" / "marts"
@@ -157,7 +158,8 @@ def main() -> None:
     forecast["anchor_date"] = anchor
     forecast["generated_at"] = datetime.now(timezone.utc)
 
-    forecast.to_parquet(MARTS_DIR / "mart_forecast.parquet", index=False)
+    archive.update_archive([forecast])
+    forecast.to_parquet(archive.CURRENT, index=False)
     metrics.to_parquet(MARTS_DIR / "mart_forecast_metrics.parquet", index=False)
     print(
         f"Wrote {len(forecast):,} forecast rows for"

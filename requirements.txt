@@ -1,5 +1,5 @@
 # Dashboard dependencies (Streamlit Community Cloud installs from this file)
-streamlit>=1.40
+streamlit>=1.52
 duckdb>=1.0
 pandas>=2.2
 pyarrow>=16

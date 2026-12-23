@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt -r pipeline/requirements.txt
 
-      - name: Check ingestion regressions
+      - name: Check ingestion and forecast comparisons
         run: python -m unittest discover -s tests -v
 
       - name: Restore raw data for incremental ingestion
